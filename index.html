@@ -319,9 +319,14 @@
 
             <div class="status-box" id="encStatus">Sẵn sàng. Mọi phép mã hóa chạy cục bộ bằng WebCrypto API.</div>
 
-            <div id="encResultRow" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
-              <a class="btn-primary" id="dlStegoBtn" download="osmistego-secret.png" style="flex:1; height:40px;">Tải ảnh PNG</a>
-              <button class="btn-secondary" id="testDecodeBtn" type="button">Thử giải mã ngay &rarr;</button>
+            <div id="encResultRow" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a class="btn-primary" id="dlStegoBtn" download="osmistego-secret.png" style="flex:1; height:40px;">Tải ảnh PNG</a>
+                <button class="btn-secondary" id="testDecodeBtn" type="button">Thử giải mã ngay &rarr;</button>
+              </div>
+              <div class="status-box" style="border-color:rgba(251,191,36,0.35); color:var(--warn); background:rgba(251,191,36,0.06);">
+                Lưu ý khi gửi: hãy gửi dưới dạng <strong>File / Tài liệu gốc</strong> (Zalo, Drive, Email). Gửi ảnh thường bị nén JPEG hoặc resize sẽ làm mất bit LSB ẩn.
+              </div>
             </div>
           </div>
         </div>
