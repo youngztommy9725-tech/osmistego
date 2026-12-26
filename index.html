@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSMI STEGO — Giấu dữ liệu mã hóa AES-256-GCM trong ảnh PNG (100% Local)</title>
+  <meta name="description" content="Mã hóa văn bản hoặc tệp tin bằng PBKDF2-SHA256 + AES-256-GCM rồi giấu trực tiếp vào bit cuối (LSB) của ảnh PNG ngay trên trình duyệt. 0 KB gửi lên server." />
+  <meta name="theme-color" content="#090A0C" />
+  <meta property="og:title" content="OSMI STEGO — AES-256-GCM PNG Steganography" />
+  <meta property="og:description" content="Giấu văn bản hoặc file bí mật mã hóa AES-256-GCM vào ảnh PNG 100% offline bằng WebCrypto + Canvas." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090A0C;
+      --surface: #101216;
+      --surface-2: #161920;
+      --surface-3: #1C2029;
+      --border: #1F232C;
+      --border-strong: #2D3340;
+      --text: #F4F5F7;
+      --text-2: #C5CBD4;
+      --muted: #8A93A2;
+      --dim: #5B6370;
+      --accent: #A78BFA;
+      --accent-soft: rgba(167, 139, 250, 0.12);
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --danger: #F87171;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); color-scheme: dark; }
+    body {
+      font-family: var(--sans);
+      background:
+        radial-gradient(860px 400px at 18% -8%, rgba(167, 139, 250, 0.06), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input, textarea { font-family: inherit; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 5px; }
+
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+
+    /* HEADER */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(9, 10, 12, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav { height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: -0.015em; }
+    .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .brand-ver {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface);
+    }
+    .nav-right { display: flex; align-items: center; gap: 8px; }
+    .nav-git {
+      height: 34px; padding: 0 12px; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--text-2); font-size: 12.5px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .nav-git:hover { border-color: var(--muted); color: var(--text); background: var(--surface-2); }
+    .badge-zero {
+      font-family: var(--mono); font-size: 11px; color: var(--ok);
+      padding: 5px 10px; border-radius: 7px;
+      background: rgba(52, 211, 153, 0.09); border: 1px solid rgba(52, 211, 153, 0.25);
+    }
+
+    /* HERO COMPACT */
+    .hero { padding: 42px 0 28px; border-bottom: 1px solid var(--border); }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      margin-bottom: 14px;
+    }
+    .kicker b { color: var(--accent); font-weight: 500; }
+    h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: -0.034em; line-height: 1.1; margin-bottom: 10px; }
+    .lead { font-size: 14.5px; color: var(--muted); max-width: 680px; }
+    .lead strong { color: var(--text-2); font-weight: 500; }
+
+    /* MAIN WORKSPACE */
+    .studio { padding: 28px 0 48px; border-bottom: 1px solid var(--border); }
+    .mode-switch {
+      display: inline-flex; gap: 4px; padding: 4px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface); margin-bottom: 20px;
+    }
+    .mode-btn {
+      height: 36px; padding: 0 16px; border: none; border-radius: 6px;
+      background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .mode-btn.active { background: var(--text); color: #090A0C; font-weight: 600; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    .panel {
+      border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden;
+    }
+    .panel-head {
+      padding: 11px 16px; border-bottom: 1px solid var(--border); background: #0C0E12;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    }
+    .panel-head strong { color: var(--text); font-weight: 600; }
+    .panel-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong); border-radius: 10px; background: #0B0D11;
+      padding: 18px; text-align: center; cursor: pointer;
+      transition: border-color .14s, background .14s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(167, 139, 250, 0.05); }
+    .dropzone p { font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+    .dropzone span { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+
+    .preview-box {
+      display: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      background: #07080B; text-align: center;
+    }
+    .preview-box.show { display: block; }
+    .preview-box img { max-width: 100%; max-height: 210px; display: block; margin: 0 auto; object-fit: contain; }
+
+    .cap-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .cap-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .cap-bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+    .cap-fill { height: 100%; width: 0%; background: var(--ok); transition: width .2s, background .2s; }
+    .cap-fill.warn { background: var(--warn); }
+    .cap-fill.bad { background: var(--danger); }
+
+    .seg { display: inline-flex; gap: 4px; }
+    .seg-btn {
+      font-family: var(--mono); font-size: 11px; padding: 5px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: #0B0D11; color: var(--muted); cursor: pointer;
+    }
+    .seg-btn.active { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+
+    .field-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .textarea, .inp {
+      width: 100%; border: 1px solid var(--border-strong); border-radius: 8px;
+      background: #0B0D11; color: var(--text); font-family: var(--mono); font-size: 12.5px;
+    }
+    .textarea { min-height: 128px; padding: 12px; resize: vertical; line-height: 1.55; }
+    .inp { height: 40px; padding: 0 12px; }
+
+    .pass-row { display: flex; gap: 8px; }
+    .btn-primary {
+      height: 42px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--text);
+      background: var(--text); color: #090A0C; font-size: 13.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary:hover { background: #E3E6EC; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary {
+      height: 40px; padding: 0 14px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2);
+      font-family: var(--mono); font-size: 11.5px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-secondary:hover { border-color: var(--muted); color: var(--text); background: var(--surface-3); }
+
+    .status-box {
+      padding: 11px 13px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0C0E12; font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+      line-height: 1.55;
+    }
+    .status-box.ok { border-color: rgba(52, 211, 153, 0.35); color: var(--ok); background: rgba(52, 211, 153, 0.06); }
+    .status-box.err { border-color: rgba(248, 113, 113, 0.35); color: var(--danger); background: rgba(248, 113, 113, 0.06); }
+
+    .hidden { display: none !important; }
+
+    /* SPEC STRIP */
+    section.specs { padding: 44px 0; border-bottom: 1px solid var(--border); }
+    .spec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .spec-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 16px; }
+    .spec-k { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 6px; }
+    .spec-card h3 { font-size: 14.5px; font-weight: 600; margin-bottom: 6px; }
+    .spec-card p { font-size: 13px; color: var(--muted); line-height: 1.55; }
+    .spec-card code { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 99;
+      padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: #14171F; color: var(--text); font-family: var(--mono); font-size: 12px;
+      opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .18s, transform .18s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    footer {
+      padding: 28px 0 42px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      font-family: var(--mono); font-size: 12px; color: var(--dim);
+    }
+    .foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .foot-links a { color: var(--muted); }
+    .foot-links a:hover { color: var(--text); }
+
+    @media (max-width: 820px) {
+      .grid-2, .spec-grid { grid-template-columns: 1fr; }
+      .badge-zero { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>OSMI STEGO</span>
+        <span class="brand-ver">v1.0</span>
+      </a>
+      <div class="nav-right">
+        <span class="badge-zero">0 KB sent · Local WebCrypto</span>
+        <a class="nav-git" href="https://github.com/youngztommy9725-tech/osmistego" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker"><b>AES-256-GCM</b> · PBKDF2-SHA256 (200K) · PNG RGB-LSB</div>
+      <h1>Giấu dữ liệu mã hóa vào trong ảnh PNG</h1>
+      <p class="lead">
+        Mã hóa <strong>văn bản hoặc tệp tin bí mật</strong> bằng WebCrypto chuẩn <strong>AES-256-GCM</strong> rồi nhúng vào 1 bit cuối (LSB) của từng pixel ảnh PNG. Mắt thường nhìn ảnh y hệt 100%, chạy hoàn toàn offline trên trình duyệt.
+      </p>
+    </section>
+
+    <section class="studio">
+      <div class="mode-switch" role="tablist">
+        <button class="mode-btn active" id="tabEncode" type="button">1. Giấu tin vào ảnh (Encode)</button>
+        <button class="mode-btn" id="tabDecode" type="button">2. Giải mã ảnh PNG (Decode)</button>
+      </div>
+
+      <!-- ENCODE VIEW -->
+      <div id="viewEncode" class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Bước 1 · Chọn ảnh vỏ (Cover Image)</strong>
+            <button class="btn-secondary" id="genSampleBtn" type="button" style="height:28px;padding:0 10px;">Tạo ảnh mẫu</button>
+          </div>
+          <div class="panel-body">
+            <label class="dropzone" id="encDrop">
+              <p>Chọn hoặc kéo thả ảnh (PNG, JPG, WebP)</p>
+              <span>Tự động xuất định dạng PNG không mất dữ liệu</span>
+              <input id="encImgInput" type="file" accept="image/*" style="display:none;" />
+            </label>
+            <div class="preview-box" id="encPreviewBox"><img id="encPreviewImg" alt="Cover preview" /></div>
+            <div class="cap-wrap">
+              <div class="cap-row">
+                <span id="encDim">Chưa chọn ảnh</span>
+                <span id="encCap">Sức chứa: 0 KB</span>
+              </div>
+              <div class="cap-bar"><div class="cap-fill" id="encCapFill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Bước 2 · Dữ liệu bí mật &amp; Mật khẩu</strong>
+            <div class="seg">
+              <button class="seg-btn active" id="payloadTextBtn" type="button">Văn bản</button>
+              <button class="seg-btn" id="payloadFileBtn" type="button">Tệp tin</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div id="payloadTextWrap">
+              <div class="field-label"><span>Nội dung cần giấu</span><span id="payloadSizeText">0 bytes</span></div>
+              <textarea class="textarea" id="secretText" placeholder="Nhập ghi chú, seed phrase, API key hoặc tin nhắn bí mật..."></textarea>
+            </div>
+
+            <div id="payloadFileWrap" class="hidden">
+              <label class="dropzone" style="display:block;">
+                <p id="secretFileLabel">Chọn tệp tin nhỏ cần giấu (.txt, .json, .env, .zip...)</p>
+                <span id="secretFileMeta">Dung lượng phải nhỏ hơn sức chứa của ảnh</span>
+                <input id="secretFileInput" type="file" style="display:none;" />
+              </label>
+            </div>
+
+            <div>
+              <div class="field-label"><span>Mật khẩu mã hóa AES-256-GCM</span></div>
+              <div class="pass-row">
+                <input class="inp" id="encPass" type="password" placeholder="Nhập mật khẩu mạnh..." />
+                <button class="btn-secondary" id="genPassBtn" type="button">Tạo pass</button>
+              </div>
+            </div>
+
+            <button class="btn-primary" id="encodeBtn" type="button">Mã hóa &amp; Giấu vào PNG</button>
+
+            <div class="status-box" id="encStatus">Sẵn sàng. Mọi phép mã hóa chạy cục bộ bằng WebCrypto API.</div>
+
+            <div id="encResultRow" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a class="btn-primary" id="dlStegoBtn" download="osmistego-secret.png" style="flex:1; height:40px;">Tải ảnh PNG</a>
+              <button class="btn-secondary" id="testDecodeBtn" type="button">Thử giải mã ngay &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DECODE VIEW -->
+      <div id="viewDecode" class="grid-2 hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Bước 1 · Chọn ảnh PNG chứa dữ liệu</strong>
+            <span id="decHeaderTag">Chờ ảnh</span>
+          </div>
+          <div class="panel-body">
+            <label class="dropzone" id="decDrop">
+              <p>Chọn hoặc kéo thả ảnh PNG đã giấu tin</p>
+              <span>Chỉ ảnh PNG gốc không bị nén lại sang JPEG</span>
+              <input id="decImgInput" type="file" accept="image/png,image/*" style="display:none;" />
+            </label>
+            <div class="preview-box" id="decPreviewBox"><img id="decPreviewImg" alt="Stego preview" /></div>
+            <div class="status-box" id="decInspectStatus">Thả ảnh PNG vào để tự động kiểm tra chữ ký gói OSTG.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Bước 2 · Nhập mật khẩu giải mã</strong>
+            <span>AES-256-GCM</span>
+          </div>
+          <div class="panel-body">
+            <div>
+              <div class="field-label"><span>Mật khẩu</span></div>
+              <input class="inp" id="decPass" type="password" placeholder="Nhập mật khẩu đã dùng khi giấu tin..." />
+            </div>
+            <button class="btn-primary" id="decodeBtn" type="button">Giải mã dữ liệu ẩn</button>
+            <div class="status-box" id="decStatus">Chưa giải mã.</div>
+            <div id="decTextOutWrap" class="hidden">
+              <div class="field-label"><span>Nội dung đã giải mã</span><button class="btn-secondary" id="copyDecBtn" type="button" style="height:24px;padding:0 8px;">Copy</button></div>
+              <textarea class="textarea" id="decTextOut" readonly></textarea>
+            </div>
+            <div id="decFileOutWrap" class="hidden">
+              <a class="btn-primary" id="dlDecFileBtn" style="width:100%; height:40px;">Tải tệp tin đã giải mã</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="specs">
+      <div class="spec-grid">
+        <div class="spec-card">
+          <div class="spec-k">01 · WEBCRYPTO CHUẨN</div>
+          <h3>PBKDF2-SHA256 + AES-256-GCM</h3>
+          <p>Khóa 256-bit sinh qua <code>200,000</code> vòng PBKDF2 với salt 16B &amp; IV 12B ngẫu nhiên. Sai mật khẩu hoặc ảnh bị sửa đổi sẽ bị GCM từ chối ngay.</p>
+        </div>
+        <div class="spec-card">
+          <div class="spec-k">02 · PNG RGB-LSB</div>
+          <h3>Giữ nguyên 99.6% độ sáng pixel</h3>
+          <p>Chỉ ghi 1 bit cuối trên 3 kênh <code>R, G, B</code> với nền opaque để tránh lỗi premultiplied alpha. Ảnh <code>1920×1080</code> giấu được tới <code>~777 KB</code>.</p>
+        </div>
+        <div class="spec-card">
+          <div class="spec-k">03 · LƯU Ý KHI GỬI ẢNH</div>
+          <h3>Gửi dạng File gốc không nén</h3>
+          <p>Gửi qua Zalo dạng <strong>Tài liệu / File</strong>, Google Drive hoặc Email. Gửi ảnh thường bị nén JPEG sẽ làm mất các bit LSB ẩn.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>OSMI STEGO v1.0 · KRYPT / OSMIUM</span>
+      <div class="foot-links">
+        <a href="https://github.com/youngztommy9725-tech/osmistego" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://osmigateway.vercel.app" target="_blank" rel="noopener">OSMI Gateway</a>
+        <a href="https://osmiagent.vercel.app" target="_blank" rel="noopener">OSMIUM App</a>
+        <a href="https://chat.zalo.me/0767104150" target="_blank" rel="noopener">Zalo Contact</a>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const MAGIC = [0x4F, 0x53, 0x54, 0x47]; // "OSTG"
+      const VERSION = 1;
+      const HEADER_LEN = 4 + 1 + 16 + 12 + 4; // 37 bytes
+      const PBKDF2_ITERS = 200000;
+
+      let coverImg = null;
+      let coverCapBytes = 0;
+      let payloadMode = 'text';
+      let secretFileObj = null;
+      let lastStegoBlobUrl = null;
+      let lastStegoBlob = null;
+      let decodeImageData = null;
+      let parsedPacket = null;
+      let toastTimer = null;
+
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function fmtBytes(n) {
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      // Mode switch
+      function setTab(mode) {
+        const isEnc = mode === 'enc';
+        $('tabEncode').classList.toggle('active', isEnc);
+        $('tabDecode').classList.toggle('active', !isEnc);
+        $('viewEncode').classList.toggle('hidden', !isEnc);
+        $('viewDecode').classList.toggle('hidden', isEnc);
+      }
+      $('tabEncode').addEventListener('click', () => setTab('enc'));
+      $('tabDecode').addEventListener('click', () => setTab('dec'));
+
+      // Payload switch
+      function setPayloadMode(m) {
+        payloadMode = m;
+        $('payloadTextBtn').classList.toggle('active', m === 'text');
+        $('payloadFileBtn').classList.toggle('active', m === 'file');
+        $('payloadTextWrap').classList.toggle('hidden', m !== 'text');
+        $('payloadFileWrap').classList.toggle('hidden', m !== 'file');
+        updateCapacityUI();
+      }
+      $('payloadTextBtn').addEventListener('click', () => setPayloadMode('text'));
+      $('payloadFileBtn').addEventListener('click', () => setPayloadMode('file'));
+
+      // Crypto helpers (PBKDF2-SHA256 + AES-256-GCM)
+      async function deriveKey(password, salt) {
+        const baseKey = await crypto.subtle.importKey(
+          'raw',
+          new TextEncoder().encode(password),
+          'PBKDF2',
+          false,
+          ['deriveKey']
+        );
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' },
+          baseKey,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+
+      async function encryptPacket(plainBytes, password) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveKey(password, salt);
+        const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainBytes);
+        const cipher = new Uint8Array(cipherBuf);
+        const packet = new Uint8Array(HEADER_LEN + cipher.length);
+        packet.set(MAGIC, 0);
+        packet[4] = VERSION;
+        packet.set(salt, 5);
+        packet.set(iv, 21);
+        const dv = new DataView(packet.buffer);
+        dv.setUint32(33, cipher.length, false);
+        packet.set(cipher, 37);
+        return packet;
+      }
+
+      // LSB helpers (RGB channels only, 1 bit per channel)
+      function embedBytesIntoImageData(imgData, bytes) {
+        const data = imgData.data;
+        const maxBits = (data.length / 4) * 3;
+        if (bytes.length * 8 > maxBits) {
+          throw new Error(`Dữ liệu (${fmtBytes(bytes.length)}) vượt quá sức chứa ảnh (${fmtBytes(Math.floor(maxBits / 8))}).`);
+        }
+        let bitIdx = 0;
+        for (let i = 0; i < bytes.length; i++) {
+          const b = bytes[i];
+          for (let bit = 7; bit >= 0; bit--) {
+            const val = (b >> bit) & 1;
+            const pixelIdx = Math.floor(bitIdx / 3);
+            const ch = bitIdx % 3;
+            const pos = pixelIdx * 4 + ch;
+            data[pos] = (data[pos] & 0xFE) | val;
+            bitIdx++;
+          }
+        }
+      }
+
+      function extractBytesFromImageData(imgData, byteOffset, byteCount) {
+        const data = imgData.data;
+        const out = new Uint8Array(byteCount);
+        let bitIdx = byteOffset * 8;
+        for (let i = 0; i < byteCount; i++) {
+          let b = 0;
+          for (let bit = 7; bit >= 0; bit--) {
+            const pixelIdx = Math.floor(bitIdx / 3);
+            const ch = bitIdx % 3;
+            const pos = pixelIdx * 4 + ch;
+            b = (b << 1) | (data[pos] & 1);
+            bitIdx++;
+          }
+          out[i] = b;
+        }
+        return out;
+      }
+
+      function estimatePayloadBytes() {
+        if (payloadMode === 'text') {
+          const n = new TextEncoder().encode($('secretText').value).length;
+          $('payloadSizeText').textContent = fmtBytes(n);
+          return n > 0 ? n + 3 + 16 + HEADER_LEN : 0;
+        }
+        return secretFileObj ? secretFileObj.size + 3 + 64 + 16 + HEADER_LEN : 0;
+      }
+
+      function updateCapacityUI() {
+        const need = estimatePayloadBytes();
+        if (!coverImg) {
+          $('encCapFill').style.width = '0%';
+          return;
+        }
+        const pct = coverCapBytes > 0 ? Math.min(100, (need / coverCapBytes) * 100) : 0;
+        const fill = $('encCapFill');
+        fill.style.width = pct.toFixed(1) + '%';
+        fill.className = 'cap-fill' + (need > coverCapBytes ? ' bad' : pct > 80 ? ' warn' : '');
+        $('encCap').textContent = `Dùng ${fmtBytes(need)} / ${fmtBytes(coverCapBytes)}`;
+      }
+
+      function loadImageFromBlob(blob, onLoad) {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          onLoad(img, url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          toast('Không đọc được tệp ảnh');
+        };
+        img.src = url;
+      }
+
+      function setCoverImage(img, previewUrl) {
+        coverImg = img;
+        coverCapBytes = Math.floor((img.naturalWidth * img.naturalHeight * 3) / 8);
+        $('encPreviewImg').src = previewUrl;
+        $('encPreviewBox').classList.add('show');
+        $('encDim').textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+        updateCapacityUI();
+      }
+
+      $('encImgInput').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) loadImageFromBlob(f, setCoverImage);
+      });
+
+      // Procedural sample cover generator
+      $('genSampleBtn').addEventListener('click', () => {
+        const c = document.createElement('canvas');
+        c.width = 800; c.height = 500;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 800, 500);
+        g.addColorStop(0, '#0D111A');
+        g.addColorStop(0.5, '#171C2C');
+        g.addColorStop(1, '#1E1B3A');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 800, 500);
+        ctx.strokeStyle = 'rgba(167,139,250,0.16)';
+        for (let x = 0; x < 800; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 500); ctx.stroke(); }
+        for (let y = 0; y < 500; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(800, y); ctx.stroke(); }
+        ctx.fillStyle = '#E5E7EB';
+        ctx.font = '600 26px monospace';
+        ctx.fillText('OSMI COVER · 800x500', 44, 444);
+        c.toBlob((blob) => {
+          if (blob) loadImageFromBlob(blob, setCoverImage);
+          toast('Đã tạo ảnh mẫu 800×500 (~150 KB sức chứa)');
+        }, 'image/png');
+      });
+
+      $('secretText').addEventListener('input', updateCapacityUI);
+      $('secretFileInput').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        secretFileObj = f;
+        $('secretFileLabel').textContent = f.name;
+        $('secretFileMeta').textContent = `${fmtBytes(f.size)} · ${f.type || 'application/octet-stream'}`;
+        updateCapacityUI();
+      });
+
+      $('genPassBtn').addEventListener('click', () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+        const rnd = crypto.getRandomValues(new Uint8Array(18));
+        let p = '';
+        for (let i = 0; i < rnd.length; i++) p += chars[rnd[i] % chars.length];
+        $('encPass').type = 'text';
+        $('encPass').value = p;
+        navigator.clipboard?.writeText(p).catch(() => {});
+        toast('Đã tạo & copy mật khẩu 18 ký tự');
+      });
+
+      // ENCODE ACTION
+      $('encodeBtn').addEventListener('click', async () => {
+        const st = $('encStatus');
+        try {
+          if (!coverImg) throw new Error('Hãy chọn ảnh vỏ hoặc bấm "Tạo ảnh mẫu".');
+          const pass = $('encPass').value;
+          if (!pass || pass.length < 4) throw new Error('Nhập mật khẩu tối thiểu 4 ký tự.');
+
+          let plain;
+          if (payloadMode === 'text') {
+            const txt = $('secretText').value;
+            if (!txt) throw new Error('Chưa nhập nội dung bí mật.');
+            const body = new TextEncoder().encode(txt);
+            plain = new Uint8Array(3 + body.length);
+            plain[0] = 0x00;
+            plain[1] = 0; plain[2] = 0;
+            plain.set(body, 3);
+          } else {
+            if (!secretFileObj) throw new Error('Chưa chọn tệp tin cần giấu.');
+            const nameBytes = new TextEncoder().encode(secretFileObj.name.slice(0, 200));
+            const fileBytes = new Uint8Array(await secretFileObj.arrayBuffer());
+            plain = new Uint8Array(3 + nameBytes.length + fileBytes.length);
+            plain[0] = 0x01;
+            new DataView(plain.buffer).setUint16(1, nameBytes.length, false);
+            plain.set(nameBytes, 3);
+            plain.set(fileBytes, 3 + nameBytes.length);
+          }
+
+          $('encodeBtn').disabled = true;
+          st.className = 'status-box';
+          st.textContent = 'Đang chạy PBKDF2-SHA256 (200,000 vòng) + AES-256-GCM...';
+
+          const packet = await encryptPacket(plain, pass);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = coverImg.naturalWidth;
+          canvas.height = coverImg.naturalHeight;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          // Composite onto solid dark background so every pixel has alpha=255 (lossless PNG)
+          ctx.fillStyle = '#090A0C';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(coverImg, 0, 0);
+
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          embedBytesIntoImageData(imgData, packet);
+          ctx.putImageData(imgData, 0, 0);
+
+          const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+          if (!blob) throw new Error('Xuất PNG thất bại.');
+
+          if (lastStegoBlobUrl) URL.revokeObjectURL(lastStegoBlobUrl);
+          lastStegoBlob = blob;
+          lastStegoBlobUrl = URL.createObjectURL(blob);
+          $('dlStegoBtn').href = lastStegoBlobUrl;
+          $('encResultRow').classList.remove('hidden');
+
+          st.className = 'status-box ok';
+          st.textContent = `OK · Đã mã hóa & giấu ${fmtBytes(packet.length)} vào ảnh PNG (${fmtBytes(blob.size)}) · 0 KB gửi lên server.`;
+          toast('Giấu dữ liệu thành công');
+        } catch (err) {
+          st.className = 'status-box err';
+          st.textContent = 'Lỗi: ' + (err.message || err);
+        } finally {
+          $('encodeBtn').disabled = false;
+        }
+      });
+
+      // DECODE INSPECT
+      function inspectStegoBlob(blob) {
+        $('decTextOutWrap').classList.add('hidden');
+        $('decFileOutWrap').classList.add('hidden');
+        $('decStatus').className = 'status-box';
+        $('decStatus').textContent = 'Nhập mật khẩu và bấm Giải mã.';
+        loadImageFromBlob(blob, (img, url) => {
+          $('decPreviewImg').src = url;
+          $('decPreviewBox').classList.add('show');
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0);
+          const imgData = ctx.getImageData(0, 0, c.width, c.height);
+          decodeImageData = imgData;
+          const maxBytes = Math.floor((imgData.data.length / 4) * 3 / 8);
+
+          if (maxBytes < HEADER_LEN) {
+            parsedPacket = null;
+            $('decHeaderTag').textContent = 'Không hợp lệ';
+            $('decInspectStatus').className = 'status-box err';
+            $('decInspectStatus').textContent = 'Ảnh quá nhỏ để chứa gói OSTG.';
+            return;
+          }
+
+          const hdr = extractBytesFromImageData(imgData, 0, HEADER_LEN);
+          const magicOk = MAGIC.every((v, i) => hdr[i] === v);
+          const ver = hdr[4];
+          const cipherLen = new DataView(hdr.buffer).getUint32(33, false);
+
+          if (!magicOk || ver !== VERSION || cipherLen === 0 || HEADER_LEN + cipherLen > maxBytes) {
+            parsedPacket = null;
+            $('decHeaderTag').textContent = 'Không có gói OSTG';
+            $('decInspectStatus').className = 'status-box err';
+            $('decInspectStatus').textContent = 'Không tìm thấy chữ ký OSTG v1 — ảnh bình thường hoặc đã bị nén JPEG làm mất bit ẩn.';
+            return;
+          }
+
+          parsedPacket = {
+            salt: hdr.slice(5, 21),
+            iv: hdr.slice(21, 33),
+            cipherLen
+          };
+          $('decHeaderTag').textContent = 'OSTG v1 hợp lệ';
+          $('decInspectStatus').className = 'status-box ok';
+          $('decInspectStatus').textContent = `Phát hiện gói OSTG v1 hợp lệ (${fmtBytes(cipherLen)} dữ liệu mã hóa AES-256-GCM).`;
+        });
+      }
+
+      $('decImgInput').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) inspectStegoBlob(f);
+      });
+
+      $('testDecodeBtn').addEventListener('click', () => {
+        if (!lastStegoBlob) return;
+        setTab('dec');
+        $('decPass').value = $('encPass').value;
+        inspectStegoBlob(lastStegoBlob);
+        toast('Đã nạp ảnh vừa tạo sang tab Giải mã');
+      });
+
+      $('decodeBtn').addEventListener('click', async () => {
+        const st = $('decStatus');
+        try {
+          if (!decodeImageData || !parsedPacket) throw new Error('Chưa có ảnh PNG chứa gói OSTG hợp lệ.');
+          const pass = $('decPass').value;
+          if (!pass) throw new Error('Hãy nhập mật khẩu.');
+
+          $('decodeBtn').disabled = true;
+          st.className = 'status-box';
+          st.textContent = 'Đang xác thực & giải mã AES-256-GCM...';
+
+          const cipher = extractBytesFromImageData(decodeImageData, HEADER_LEN, parsedPacket.cipherLen);
+          const key = await deriveKey(pass, parsedPacket.salt);
+          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: parsedPacket.iv }, key, cipher);
+          const plain = new Uint8Array(plainBuf);
+
+          const type = plain[0];
+          const nameLen = new DataView(plain.buffer).getUint16(1, false);
+          const payload = plain.slice(3 + nameLen);
+
+          if (type === 0x00) {
+            const txt = new TextDecoder().decode(payload);
+            $('decTextOut').value = txt;
+            $('decTextOutWrap').classList.remove('hidden');
+            $('decFileOutWrap').classList.add('hidden');
+            st.className = 'status-box ok';
+            st.textContent = `Giải mã thành công văn bản (${fmtBytes(payload.length)}).`;
+          } else {
+            const fname = new TextDecoder().decode(plain.slice(3, 3 + nameLen)) || 'recovered.bin';
+            const blob = new Blob([payload], { type: 'application/octet-stream' });
+            const a = $('dlDecFileBtn');
+            a.href = URL.createObjectURL(blob);
+            a.download = fname;
+            a.textContent = `Tải tệp: ${fname} (${fmtBytes(payload.length)})`;
+            $('decFileOutWrap').classList.remove('hidden');
+            $('decTextOutWrap').classList.add('hidden');
+            st.className = 'status-box ok';
+            st.textContent = `Giải mã thành công tệp tin "${fname}" (${fmtBytes(payload.length)}).`;
+          }
+          toast('Giải mã thành công');
+        } catch {
+          st.className = 'status-box err';
+          st.textContent = 'Giải mã thất bại: sai mật khẩu hoặc ảnh đã bị nén/sửa đổi.';
+        } finally {
+          $('decodeBtn').disabled = false;
+        }
+      });
+
+      $('copyDecBtn').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText($('decTextOut').value); toast('Đã copy nội dung'); } catch {}
+      });
+
+      // Drag & drop support
+      [['encDrop', (f) => loadImageFromBlob(f, setCoverImage)], ['decDrop', inspectStegoBlob]].forEach(([id, fn]) => {
+        const el = $(id);
+        el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drag'); });
+        el.addEventListener('dragleave', () => el.classList.remove('drag'));
+        el.addEventListener('drop', (e) => {
+          e.preventDefault();
+          el.classList.remove('drag');
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) fn(f);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
